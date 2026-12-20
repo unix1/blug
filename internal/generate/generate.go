@@ -50,6 +50,8 @@ type Stats struct {
 	GeneratedPages int
 	SkippedPages   int
 	WroteListing   bool
+	WroteSitemap   bool
+	HasSitemap     bool
 	Posts          int
 	Pages          int
 }
@@ -114,6 +116,19 @@ func Run(siteRoot string, md markdown.Markdown) (Stats, error) {
 		return stats, err
 	}
 	stats.WroteListing = wroteListing
+
+	if cfg.SiteURL != "" {
+		stats.HasSitemap = true
+		sitemap, err := renderSitemap(cfg.SiteURL, posts, pages)
+		if err != nil {
+			return stats, err
+		}
+		wroteSitemap, err := writeFile(filepath.Join(publicDir, site.SitemapFile), sitemap)
+		if err != nil {
+			return stats, err
+		}
+		stats.WroteSitemap = wroteSitemap
+	}
 	return stats, nil
 }
 
@@ -124,6 +139,13 @@ func (s Stats) Print(w io.Writer) {
 		fmt.Fprintln(w, "Wrote index listing")
 	} else {
 		fmt.Fprintln(w, "Skipping index listing write, already up to date")
+	}
+	if s.HasSitemap {
+		if s.WroteSitemap {
+			fmt.Fprintln(w, "Wrote sitemap")
+		} else {
+			fmt.Fprintln(w, "Skipping sitemap write, already up to date")
+		}
 	}
 	fmt.Fprintf(w, "Total: %s, %s\n", countLabel(s.Posts, "post"), countLabel(s.Pages, "page"))
 }

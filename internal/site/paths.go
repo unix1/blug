@@ -7,6 +7,7 @@ const (
 	ConfigFile       = "blug.yaml"
 	IndexMarkdown    = "index.md"
 	IndexHTML        = "index.html"
+	SitemapFile      = "sitemap.xml"
 	EnvFile          = ".env"
 	EnvExample       = ".env.example"
 	Gitignore        = ".gitignore"

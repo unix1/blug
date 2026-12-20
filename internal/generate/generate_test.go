@@ -108,6 +108,9 @@ listing_heading: Posts
 	if stats.GeneratedPosts != 1 || stats.GeneratedPages != 0 || !stats.WroteListing {
 		t.Fatalf("stats: %+v", stats)
 	}
+	if stats.HasSitemap || stats.WroteSitemap {
+		t.Fatalf("sitemap should be skipped without site_url: %+v", stats)
+	}
 
 	post := filepath.Join(root, "public/hello/index.html")
 	listing := filepath.Join(root, "public/index.html")
@@ -116,6 +119,96 @@ listing_heading: Posts
 	}
 	if _, err := os.Stat(listing); err != nil {
 		t.Fatalf("listing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "public/sitemap.xml")); !os.IsNotExist(err) {
+		t.Fatalf("sitemap.xml: %v", err)
+	}
+}
+
+func TestRunSitemap(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		"blug.yaml": `site_header: Header
+site_title: Site Title
+site_subtitle: Sub
+site_description: Desc
+site_footer: Footer
+listing_heading: Posts
+site_url: https://example.com
+`,
+		"templates/header.html":  "<title>{{.Title}}</title>\n",
+		"templates/footer.html":  "<footer>{{.SiteFooter}}</footer>\n",
+		"templates/listing.html": "<h1>{{.ListingHeading}}</h1>\n{{range .Posts}}<a href=\"{{.Slug}}/\">{{.Title}}</a>\n{{end}}",
+		"templates/article.html": "<article>{{.EntryTitle}}{{.Body}}</article>\n",
+		"public/index.md":        "\n",
+		"public/older/index.md":  "---\ntitle: Older\ndate: 2026-01-01\n---\n\nolder\n",
+		"public/newer/index.md":  "---\ntitle: Newer\ndate: 2026-02-01\n---\n\nnewer\n",
+		"public/about/index.md":  "---\ntitle: About\ntype: page\n---\n\nabout\n",
+		"public/zeta/index.md":   "---\ntitle: Zeta\ntype: page\n---\n\nzeta\n",
+	})
+
+	stats, err := Run(root, stubMarkdown{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stats.HasSitemap || !stats.WroteSitemap {
+		t.Fatalf("stats: %+v", stats)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(root, "public/sitemap.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://example.com/</loc>
+  </url>
+  <url>
+    <loc>https://example.com/newer/</loc>
+  </url>
+  <url>
+    <loc>https://example.com/older/</loc>
+  </url>
+  <url>
+    <loc>https://example.com/about/</loc>
+  </url>
+  <url>
+    <loc>https://example.com/zeta/</loc>
+  </url>
+</urlset>
+`
+	if string(raw) != want {
+		t.Fatalf("sitemap:\n%s", raw)
+	}
+
+	stats, err = Run(root, stubMarkdown{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stats.HasSitemap || stats.WroteSitemap {
+		t.Fatalf("unchanged sitemap: %+v", stats)
+	}
+}
+
+func TestRenderSitemap(t *testing.T) {
+	got, err := renderSitemap("https://example.com", []entry{
+		{Slug: "newer"},
+		{Slug: "older"},
+	}, []entry{
+		{Slug: "zeta"},
+		{Slug: "about"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "https://example.com/about/") {
+		t.Fatalf("missing page: %s", got)
+	}
+	about := strings.Index(got, "https://example.com/about/")
+	zeta := strings.Index(got, "https://example.com/zeta/")
+	if about < 0 || zeta < 0 || about > zeta {
+		t.Fatalf("pages should be slug-sorted: %s", got)
 	}
 }
 

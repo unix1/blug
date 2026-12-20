@@ -90,6 +90,7 @@ Edit `blug.yaml`:
 - `site_description`: value of the meta description tag
 - `site_footer`: footer text that's displayed at the bottom of every page
 - `listing_heading`: header text to call your list of posts - e.g. Posts, News, Updates or whatever you like
+- `site_url`: site origin (`https://example.com`) used to write `sitemap.xml`
 
 ## Generate your site and preview locally
 
