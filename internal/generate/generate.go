@@ -25,6 +25,7 @@ type entry struct {
 	Body          template.HTML
 	IsPage        bool
 	FeaturedImage string
+	HasGallery    bool
 }
 
 type listPost struct {
@@ -44,6 +45,7 @@ type pageData struct {
 	Body           template.HTML
 	ListingHeading string
 	Posts          []listPost
+	HasGallery     bool
 }
 
 type Stats struct {
@@ -165,6 +167,7 @@ func findEntries(publicDir string, md markdown.Markdown) ([]entry, []entry, erro
 			Body:          body,
 			IsPage:        meta.Type == "page",
 			FeaturedImage: meta.FeaturedImage,
+			HasGallery:    meta.HasGallery,
 		}
 		if ent.IsPage {
 			pages = append(pages, ent)
@@ -208,7 +211,7 @@ func renderPost(cfg config.Config, tmpls templates, post entry) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	return renderPage(cfg, tmpls, documentTitle(post.Title, cfg.SiteSubtitle), article)
+	return renderPage(cfg, tmpls, documentTitle(post.Title, cfg.SiteSubtitle), article, post.HasGallery)
 }
 
 func renderStaticPage(cfg config.Config, tmpls templates, page entry) (string, error) {
@@ -219,28 +222,28 @@ func renderStaticPage(cfg config.Config, tmpls templates, page entry) (string, e
 	if err != nil {
 		return "", err
 	}
-	return renderPage(cfg, tmpls, documentTitle(page.Title, cfg.SiteSubtitle), article)
+	return renderPage(cfg, tmpls, documentTitle(page.Title, cfg.SiteSubtitle), article, page.HasGallery)
 }
 
-func listingIntro(publicDir string, md markdown.Markdown) (template.HTML, error) {
+func listingIntro(publicDir string, md markdown.Markdown) (template.HTML, bool, error) {
 	path := filepath.Join(publicDir, site.IndexMarkdown)
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("%s/%s: %w", site.PublicDir, site.IndexMarkdown, err)
+		return "", false, fmt.Errorf("%s/%s: %w", site.PublicDir, site.IndexMarkdown, err)
 	}
 	src := strings.TrimSpace(string(raw))
 	if src == "" {
-		return "", nil
+		return "", false, nil
 	}
-	body, err := md.HTML(src)
+	meta, body, err := md.Parse(src)
 	if err != nil {
-		return "", fmt.Errorf("%s/%s: %w", site.PublicDir, site.IndexMarkdown, err)
+		return "", false, fmt.Errorf("%s/%s: %w", site.PublicDir, site.IndexMarkdown, err)
 	}
-	return body, nil
+	return body, meta.HasGallery, nil
 }
 
 func renderListing(cfg config.Config, tmpls templates, publicDir string, posts []entry, md markdown.Markdown) (string, error) {
-	intro, err := listingIntro(publicDir, md)
+	intro, introHasGallery, err := listingIntro(publicDir, md)
 	if err != nil {
 		return "", err
 	}
@@ -261,15 +264,16 @@ func renderListing(cfg config.Config, tmpls templates, publicDir string, posts [
 	if err != nil {
 		return "", err
 	}
-	return renderPage(cfg, tmpls, cfg.SiteTitle, listing)
+	return renderPage(cfg, tmpls, cfg.SiteTitle, listing, introHasGallery)
 }
 
-func renderPage(cfg config.Config, tmpls templates, title, content string) (string, error) {
+func renderPage(cfg config.Config, tmpls templates, title, content string, includeGallery bool) (string, error) {
 	data := pageData{
 		Title:       title,
 		Description: cfg.SiteDescription,
 		SiteHeader:  cfg.SiteHeader,
 		SiteFooter:  cfg.SiteFooter,
+		HasGallery:  includeGallery,
 	}
 	header, err := execTemplate(tmpls.header, data)
 	if err != nil {

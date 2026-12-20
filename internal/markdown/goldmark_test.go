@@ -174,12 +174,15 @@ func TestHTMLVideoPoster(t *testing.T) {
 
 func TestHTMLGalleryList(t *testing.T) {
 	md := NewGoldmark()
-	html, err := md.HTML(strings.Join([]string{
+	meta, html, err := md.Parse(strings.Join([]string{
 		"- ![North ridge](./ridge.jpg)",
 		"- [![Walk to the creek](./walk.jpg)](https://cdn.example.com/walk.mp4)",
 	}, "\n"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !meta.HasGallery {
+		t.Fatal("gallery list should set HasGallery")
 	}
 	if !strings.Contains(string(html), `class="gallery"`) {
 		t.Fatalf("gallery class: %s", html)
@@ -188,17 +191,23 @@ func TestHTMLGalleryList(t *testing.T) {
 		t.Fatalf("gallery poster label: %s", html)
 	}
 
-	plain, err := md.HTML("- ![North ridge](./ridge.jpg)\n- A note\n")
+	plainMeta, plain, err := md.Parse("- ![North ridge](./ridge.jpg)\n- A note\n")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if plainMeta.HasGallery {
+		t.Fatal("text list should not set HasGallery")
 	}
 	if strings.Contains(string(plain), "gallery") {
 		t.Fatalf("text list marked as gallery: %s", plain)
 	}
 
-	linked, err := md.HTML("- [![Other](./thumb.jpg)](./other-post/)\n")
+	linkedMeta, linked, err := md.Parse("- [![Other](./thumb.jpg)](./other-post/)\n")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if linkedMeta.HasGallery {
+		t.Fatal("post link should not set HasGallery")
 	}
 	body := string(linked)
 	if strings.Contains(body, "gallery") {
@@ -209,6 +218,14 @@ func TestHTMLGalleryList(t *testing.T) {
 	}
 	if strings.Contains(body, "video-label") {
 		t.Fatalf("post link wrote a video label: %s", body)
+	}
+
+	one, _, err := md.Parse("![North ridge](./ridge.jpg)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if one.HasGallery {
+		t.Fatal("single image should not set HasGallery")
 	}
 }
 

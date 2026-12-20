@@ -10,6 +10,7 @@ type Meta struct {
 	Date          time.Time
 	Type          string
 	FeaturedImage string
+	HasGallery    bool
 }
 
 type Markdown interface {
