@@ -2,6 +2,6 @@
   <footer>
     <p>{{.SiteFooter}}</p>
   </footer>
-  <script src="/assets/gallery.js" defer></script>
-</body>
+{{if .HasGallery}}  <script src="/assets/gallery.js" defer></script>
+{{end}}</body>
 </html>

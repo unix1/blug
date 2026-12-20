@@ -62,7 +62,8 @@ func writePosterLabel(w io.Writer, source []byte, img *ast.Image, rc renderer.Co
 	_, _ = bw.WriteString(`</span>`)
 }
 
-func markGalleries(doc ast.Node, source []byte) {
+func markGalleries(doc ast.Node, source []byte) bool {
+	found := false
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -72,8 +73,10 @@ func markGalleries(doc ast.Node, source []byte) {
 			return ast.WalkContinue, nil
 		}
 		list.SetAttribute("class", text.NewMultiLineValueFromString("gallery", nil))
+		found = true
 		return ast.WalkContinue, nil
 	})
+	return found
 }
 
 func isGalleryList(list *ast.List, source []byte) bool {
