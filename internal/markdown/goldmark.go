@@ -33,11 +33,12 @@ func NewGoldmark() *Goldmark {
 func (g *Goldmark) Parse(src string) (Meta, template.HTML, error) {
 	source := []byte(src)
 	doc := g.parser.Parse(source)
-	markGalleries(doc, source)
+	hasGallery := markGalleries(doc, source)
 	metaData, err := documentMeta(doc)
 	if err != nil {
 		return Meta{}, "", err
 	}
+	metaData.HasGallery = hasGallery
 	var buf bytes.Buffer
 	if err := g.renderer.Render(&buf, source, doc); err != nil {
 		return Meta{}, "", err

@@ -78,7 +78,7 @@ func testTemplates(t *testing.T) templates {
 	}
 	return templates{
 		header:  must("header", "<title>{{.Title}}</title>\n"),
-		footer:  must("footer", "<footer>{{.SiteFooter}}</footer>\n"),
+		footer:  must("footer", "<footer>{{.SiteFooter}}</footer>\n{{if .HasGallery}}<script src=\"/assets/gallery.js\" defer></script>\n{{end}}"),
 		listing: must("listing", "{{if .Body}}<section class=\"listing-intro\">{{.Body}}</section>{{end}}<h1>{{.ListingHeading}}</h1>\n{{range .Posts}}<a href=\"{{.Slug}}/\">{{.Title}}</a>\n{{end}}"),
 		article: must("article", "<article>\n<h1>{{.EntryTitle}}</h1>\n{{if .Date}}<time datetime=\"{{.Date}}\">{{.Date}}</time>\n{{end}}{{.Body}}\n</article>\n"),
 	}
@@ -157,6 +157,20 @@ func TestFindEntries(t *testing.T) {
 	}
 }
 
+func TestFindEntriesGallery(t *testing.T) {
+	publicDir := t.TempDir()
+	writeTree(t, publicDir, map[string]string{
+		"photos/index.md": "---\ntitle: Photos\ndate: 2026-01-01\n---\n\nHi.\n",
+	})
+	posts, _, err := findEntries(publicDir, galleryStub{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(posts) != 1 || !posts[0].HasGallery {
+		t.Fatalf("posts: %+v", posts)
+	}
+}
+
 func TestFindEntriesMissingTitle(t *testing.T) {
 	publicDir := t.TempDir()
 	writeTree(t, publicDir, map[string]string{
@@ -182,24 +196,27 @@ func TestFindEntriesMissingDate(t *testing.T) {
 func TestListingIntro(t *testing.T) {
 	emptyDir := t.TempDir()
 	writeTree(t, emptyDir, map[string]string{"index.md": "  \n"})
-	empty, err := listingIntro(emptyDir, stubMarkdown{})
-	if err != nil || empty != "" {
-		t.Fatalf("empty intro: %q %v", empty, err)
+	empty, hasGallery, err := listingIntro(emptyDir, stubMarkdown{})
+	if err != nil || empty != "" || hasGallery {
+		t.Fatalf("empty intro: %q gallery=%v %v", empty, hasGallery, err)
 	}
 
 	introDir := t.TempDir()
 	writeTree(t, introDir, map[string]string{"index.md": "welcome"})
-	intro, err := listingIntro(introDir, stubMarkdown{})
+	intro, hasGallery, err := listingIntro(introDir, stubMarkdown{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if intro != "<p>welcome</p>" {
+	if intro != "welcome" {
 		t.Fatalf("intro: %q", intro)
+	}
+	if hasGallery {
+		t.Fatal("text intro should not report a gallery")
 	}
 }
 
 func TestListingIntroMissing(t *testing.T) {
-	_, err := listingIntro(t.TempDir(), stubMarkdown{})
+	_, _, err := listingIntro(t.TempDir(), stubMarkdown{})
 	if err == nil || !strings.Contains(err.Error(), "public/index.md") {
 		t.Fatalf("got %v", err)
 	}
@@ -223,6 +240,38 @@ func TestRenderPost(t *testing.T) {
 	if !strings.Contains(html, "hello-body") {
 		t.Fatalf("body: %s", html)
 	}
+	if strings.Contains(html, "gallery.js") {
+		t.Fatalf("text post should omit gallery.js: %s", html)
+	}
+}
+
+func TestRenderPostSingleImage(t *testing.T) {
+	html, err := renderPost(config.Config{SiteSubtitle: "Sub"}, testTemplates(t), entry{
+		Title: "Photo",
+		Date:  time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC),
+		Body:  `<p><img src="./ridge.jpg" alt="North ridge"></p>`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(html, "gallery.js") {
+		t.Fatalf("single image is not a gallery: %s", html)
+	}
+}
+
+func TestRenderPostGallery(t *testing.T) {
+	html, err := renderPost(config.Config{SiteSubtitle: "Sub"}, testTemplates(t), entry{
+		Title:      "Photos",
+		Date:       time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC),
+		Body:       `<ul class="gallery"><li><img src="./ridge.jpg" alt="North ridge"></li></ul>`,
+		HasGallery: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(html, `<script src="/assets/gallery.js" defer></script>`) {
+		t.Fatalf("gallery post should include gallery.js: %s", html)
+	}
 }
 
 func TestRenderStaticPage(t *testing.T) {
@@ -243,6 +292,9 @@ func TestRenderStaticPage(t *testing.T) {
 	if !strings.Contains(html, "about-body") {
 		t.Fatalf("body: %s", html)
 	}
+	if strings.Contains(html, "gallery.js") {
+		t.Fatalf("text page should omit gallery.js: %s", html)
+	}
 }
 
 func TestRenderListing(t *testing.T) {
@@ -262,11 +314,34 @@ func TestRenderListing(t *testing.T) {
 	if !strings.Contains(html, "<title>Site Title</title>") {
 		t.Fatalf("title: %s", html)
 	}
-	if !strings.Contains(html, `<section class="listing-intro">`) || !strings.Contains(html, "<p>welcome</p>") {
+	if !strings.Contains(html, `<section class="listing-intro">`) || !strings.Contains(html, "welcome") {
 		t.Fatalf("intro: %s", html)
 	}
 	if !strings.Contains(html, `<a href="newer/">Newer</a>`) || !strings.Contains(html, `<a href="older/">Older</a>`) {
 		t.Fatalf("links: %s", html)
+	}
+	if strings.Contains(html, "gallery.js") {
+		t.Fatalf("listing without a gallery should omit gallery.js: %s", html)
+	}
+}
+
+type galleryStub struct{ stubMarkdown }
+
+func (galleryStub) Parse(src string) (markdown.Meta, template.HTML, error) {
+	meta, body, err := stubMarkdown{}.Parse(src)
+	meta.HasGallery = true
+	return meta, body, err
+}
+
+func TestRenderListingGalleryIntro(t *testing.T) {
+	publicDir := t.TempDir()
+	writeTree(t, publicDir, map[string]string{"index.md": "welcome"})
+	html, err := renderListing(config.Config{SiteTitle: "Site"}, testTemplates(t), publicDir, nil, galleryStub{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(html, `<script src="/assets/gallery.js" defer></script>`) {
+		t.Fatalf("listing intro with a gallery should include gallery.js: %s", html)
 	}
 }
 
@@ -306,6 +381,9 @@ func TestRenderListingFeatured(t *testing.T) {
 	}
 	if strings.Count(html, "<img ") != 1 {
 		t.Fatalf("featured count: %s", html)
+	}
+	if strings.Contains(html, "gallery.js") {
+		t.Fatalf("featured listing images should omit gallery.js: %s", html)
 	}
 }
 
